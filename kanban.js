@@ -80,9 +80,12 @@ export class KanbanBoard {
             style_class: 'kaito-capture-overlay', reactive: true,
             x: mon.x, y: mon.y, width: mon.width, height: mon.height,
         });
+        // Solo el clic sobre el fondo cierra; los de la tarjeta siguen hasta sus botones. (get_source() ya
+        // devuelve null en GNOME 50: el actor del evento se pide al stage.)
         overlay.connect('button-press-event', (_a, ev) => {
-            if (ev.get_source() === overlay)
-                this.close();
+            if (global.stage.get_event_actor(ev) !== overlay)
+                return Clutter.EVENT_PROPAGATE;
+            this.close();
             return Clutter.EVENT_STOP;
         });
         overlay.connect('key-press-event', (_a, ev) => this._onKey(ev));

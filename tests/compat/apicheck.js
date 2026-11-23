@@ -13,7 +13,7 @@ const chk = (name, ok) => {
 };
 const prop = (k, n) => !!GObject.Object.find_property.call(k, n);
 const fn = (k, n) => typeof k.prototype[n] === 'function';
-chk('Clutter.Event.get_source', fn(Clutter.Event, 'get_source'));
+chk('Clutter.Stage.get_event_actor', fn(Clutter.Stage, 'get_event_actor'));
 chk('Clutter.Event.get_key_symbol', fn(Clutter.Event, 'get_key_symbol'));
 chk('Clutter.Event.get_state', fn(Clutter.Event, 'get_state'));
 chk('Meta.Window.get_pid', fn(Meta.Window, 'get_pid'));

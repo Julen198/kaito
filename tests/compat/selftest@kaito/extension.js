@@ -438,6 +438,78 @@ async function run() {
         m._taskResult.close();
         return 'respuesta, comentario, resultado';
     });
+    await step('modal-clicks', async () => {
+        // Clics y teclas reales (dispositivos virtuales): abrir el resultado desde la fila de la tarea
+        // programada y cerrarlo con «Cerrar», Esc y clic fuera; la captura se cierra con un clic fuera.
+        const seat = Clutter.get_default_backend().get_default_seat();
+        const dev = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+        const kbd = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+        const clickAt = async (x, y) => {
+            dev.notify_absolute_motion(GLib.get_monotonic_time(), x, y);
+            await wait(80);
+            dev.notify_button(GLib.get_monotonic_time(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
+            await wait(40);
+            dev.notify_button(GLib.get_monotonic_time(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+            await wait(300);
+        };
+        const click = async a => {
+            const [x, y] = a.get_transformed_position();
+            const [w, h] = a.get_transformed_size();
+            await clickAt(x + w / 2, y + h / 2);
+        };
+        const esc = async () => {
+            kbd.notify_keyval(GLib.get_monotonic_time(), Clutter.KEY_Escape, Clutter.KeyState.PRESSED);
+            kbd.notify_keyval(GLib.get_monotonic_time(), Clutter.KEY_Escape, Clutter.KeyState.RELEASED);
+            await wait(300);
+        };
+        const tr = m._taskResult;
+        const state = () => `abierto ${tr.isOpen}, modal ${Main.modalCount}, grab ${global.stage.get_grab_actor()}`;
+        const openFromRow = async how => {
+            ind.menu.open(false);
+            await wait(500);
+            let row = null;
+            walk(ind._sections.tasks.actor, a => {
+                if (!row && a instanceof St.Button && a.has_style_class_name('kaito-row-main') && labels(a).includes(TASK.name))
+                    row = a;
+            });
+            if (!row)
+                throw new Error('sin fila de la tarea programada en el menú');
+            await click(row);
+            await wait(300);
+            if (!tr.isOpen || ind.menu.isOpen)
+                throw new Error(`${how}: tras el clic en la fila: ${state()}, menú ${ind.menu.isOpen}`);
+        };
+        const out = [];
+        await openFromRow('Cerrar');
+        await click(findButton(tr._overlay, b => b.label === 'Cerrar'));
+        if (tr.isOpen || Main.modalCount)
+            throw new Error(`«Cerrar» no cierra: ${state()}`);
+        out.push('Cerrar');
+        await openFromRow('Esc');
+        await esc();
+        if (tr.isOpen || Main.modalCount)
+            throw new Error(`Esc no cierra: ${state()}`);
+        out.push('Esc');
+        await openFromRow('fuera');
+        await clickAt(40, 700);
+        if (tr.isOpen || Main.modalCount)
+            throw new Error(`clic fuera no cierra: ${state()}`);
+        out.push('clic fuera');
+        m.openCapture();
+        await wait(300);
+        const c = m._capture;
+        const tab = Object.keys(c._tabs).find(id => id !== c._mode);
+        await click(c._tabs[tab]);
+        if (!c.isOpen || c._mode !== tab)
+            throw new Error(`captura: clic en la pestaña ${tab}: abierta ${c.isOpen}, modo ${c._mode}`);
+        await clickAt(40, 700);
+        if (m._capture.isOpen || Main.modalCount)
+            throw new Error(`captura: clic fuera no cierra: abierta ${m._capture.isOpen}, modal ${Main.modalCount}`);
+        out.push('captura: pestaña con clic y clic fuera');
+        dev.run_dispose?.();
+        kbd.run_dispose?.();
+        return out.join(', ');
+    });
     await step('jira-off', async () => {
         patchConfig({jiraEnabled: false});
         for (let i = 0; i < 20 && ind._cfg.jiraEnabled; i++)
