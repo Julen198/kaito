@@ -78,7 +78,18 @@ public struct KaitoConfig: Sendable {
     public init() {}
 
     public var jiraConfigured: Bool { !jiraBaseUrl.isEmpty && !jiraEmail.isEmpty }
-    public var jiraBase: String { jiraBaseUrl.replacingOccurrences(of: "/+$", with: "", options: .regularExpression) }
+    public var jiraBase: String { Self.normalizeJiraUrl(jiraBaseUrl) }
+
+    /// Puro (igual que normalizeJiraUrl de common.js): "gembiratech" → https://gembiratech.atlassian.net.
+    public static func normalizeJiraUrl(_ v: String) -> String {
+        var s = v.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
+        if s.isEmpty { return "" }
+        if s.range(of: "^https?://", options: [.regularExpression, .caseInsensitive]) == nil {
+            s = "https://" + (s.contains(".") ? s : "\(s).atlassian.net")
+        }
+        return s
+    }
 
     static let projectRE = Regex("^[A-Z][A-Z0-9_]*$")
 
@@ -102,7 +113,7 @@ public struct KaitoConfig: Sendable {
         c.jiraMax = pos("jiraMax", 20)
         c.jiraEnabled = raw["jiraEnabled"]?.bool != false
         c.checkUpdates = raw["checkUpdates"]?.bool != false
-        c.jiraBaseUrl = raw["jiraBaseUrl"]?.string ?? ""
+        c.jiraBaseUrl = normalizeJiraUrl(raw["jiraBaseUrl"]?.string ?? "")
         c.jiraEmail = raw["jiraEmail"]?.string ?? ""
         // Sin `organize` guardado: Jira si está configurado; si se desactivó a mano, la lista; si no, el tablero local.
         if let o = raw["organize"]?.string, organizeModes.contains(o) {

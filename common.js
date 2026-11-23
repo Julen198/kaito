@@ -239,8 +239,10 @@ export function storeToken(token) {
 
 /** GET autenticado contra Jira; devuelve el JSON. Lanza Error con mensaje legible. */
 export async function jiraGet(session, cfg, token, path) {
-    const base = cfg.jiraBaseUrl.replace(/\/+$/, '');
+    const base = normalizeJiraUrl(cfg.jiraBaseUrl);
     const msg = Soup.Message.new('GET', `${base}${path}`);
+    if (!msg)
+        throw new Error(`URL de Jira no válida: ${cfg.jiraBaseUrl}`);
     const auth = GLib.base64_encode(new TextEncoder().encode(`${cfg.jiraEmail}:${token}`));
     msg.get_request_headers().append('Authorization', `Basic ${auth}`);
     msg.get_request_headers().append('Accept', 'application/json');
@@ -405,7 +407,7 @@ export async function fetchJiraJql(session, jql, max = null) {
     const n = max ?? readConfig().jiraMax;
     const data = await jiraGet(session, cfg, token,
         `/rest/api/3/search/jql?jql=${encodeURIComponent(jql)}&fields=${SEARCH_FIELDS}&maxResults=${n}`);
-    return {base: cfg.jiraBaseUrl.replace(/\/+$/, ''), issues: sortIssues((data.issues ?? []).map(mapSearchIssue))};
+    return {base: normalizeJiraUrl(cfg.jiraBaseUrl), issues: sortIssues((data.issues ?? []).map(mapSearchIssue))};
 }
 
 /** Devuelve {setup} si falta config/token, o {base, issues} ("Mías": la JQL de Ajustes). */

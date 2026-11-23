@@ -4,7 +4,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
 
-import {readConfig, readJson, CONFIG_PATH, getToken, jiraGet} from './common.js';
+import {readConfig, readJson, CONFIG_PATH, getToken, jiraGet, normalizeJiraUrl} from './common.js';
 
 Gio._promisify(Gio.Subprocess.prototype, 'communicate_utf8_async', 'communicate_utf8_finish');
 
@@ -376,12 +376,14 @@ async function jiraAuth() {
     const token = await getToken();
     if (!token)
         throw new Error('Sin token de Jira en el llavero: abre Ajustes');
-    return {cfg, token, base: cfg.jiraBaseUrl.replace(/\/+$/, '')};
+    return {cfg, token, base: normalizeJiraUrl(cfg.jiraBaseUrl)};
 }
 
 /** Petición con cuerpo JSON. Devuelve {status, body} sin lanzar por códigos HTTP. */
 export async function jiraSend(session, {cfg, token, base}, method, path, payload, cancellable = null) {
     const msg = Soup.Message.new(method, `${base}${path}`);
+    if (!msg)
+        throw new Error(`URL de Jira no válida: ${base}`);
     const auth = GLib.base64_encode(new TextEncoder().encode(`${cfg.jiraEmail}:${token}`));
     const h = msg.get_request_headers();
     h.append('Authorization', `Basic ${auth}`);

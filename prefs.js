@@ -70,7 +70,11 @@ function entryRow(title, key, cfg) {
     const row = new Adw.EntryRow({title, text: cfg[key] ?? '', show_apply_button: true});
     row.connect('apply', () => {
         try {
-            updateConfig({[key]: row.text.trim()});
+            // ponytail: la URL se guarda ya completa para que se vea qué se usará
+            const v = key === 'jiraBaseUrl' ? normalizeJiraUrl(row.text) : row.text.trim();
+            updateConfig({[key]: v});
+            if (v !== row.text)
+                row.text = v;
         } catch (e) {
             console.error(`kaito: no se pudo guardar ${key}: ${e.message}`);
         }

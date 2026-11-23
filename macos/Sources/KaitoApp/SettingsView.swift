@@ -305,7 +305,7 @@ struct SettingsView: View {
             // Claves que ya entiende la extensión de Linux.
             "jiraEnabled": .bool(organize == "jira"),
             "kanbanEnabled": .bool(organize == "kanban"),
-            "jiraBaseUrl": .string(trimmed(jiraBaseUrl)),
+            "jiraBaseUrl": .string(KaitoConfig.normalizeJiraUrl(jiraBaseUrl)),
             "jiraEmail": .string(trimmed(jiraEmail)),
             "jiraPreset": .string(preset),
             "jiraBuiltinViews": ["unassigned": .bool(showUnassigned), "sprint": .bool(showSprint), "recent": .bool(showRecent)],

@@ -22,7 +22,7 @@ public final class JiraClient: @unchecked Sendable {
     private let lock = NSLock()
 
     public init(baseUrl: String, email: String, token: String, session: URLSession = .shared) {
-        base = baseUrl.replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
+        base = KaitoConfig.normalizeJiraUrl(baseUrl)
         self.email = email
         self.token = token
         self.session = session

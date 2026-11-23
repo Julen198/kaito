@@ -2,6 +2,13 @@ import XCTest
 @testable import KaitoCore
 
 final class JiraTests: XCTestCase {
+    func testNormalizeJiraUrl() {
+        XCTAssertEqual(KaitoConfig.normalizeJiraUrl("gembiratech"), "https://gembiratech.atlassian.net")
+        XCTAssertEqual(KaitoConfig.normalizeJiraUrl(" gembiratech.atlassian.net/ "), "https://gembiratech.atlassian.net")
+        XCTAssertEqual(KaitoConfig.normalizeJiraUrl("https://x.atlassian.net/"), "https://x.atlassian.net")
+        XCTAssertEqual(KaitoConfig.normalizeJiraUrl(""), "")
+    }
+
     func testAdfToText() {
         let adf: JSON = ["type": "doc", "version": 1, "content": [
             ["type": "paragraph", "content": [["type": "text", "text": "Hola "], ["type": "text", "text": "mundo", "marks": [["type": "strong"]]]]],
