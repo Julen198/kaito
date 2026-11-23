@@ -118,7 +118,10 @@ extension AppModel {
             var remindAt: Date? = nil
             if cfg.reviewReminderMinutes > 0 {
                 let due = Date().addingTimeInterval(Double(cfg.reviewReminderMinutes) * 60)
-                if (try? data.addReminder(Finish.reviewReminderText(ticket, localText ?? issue?.summary ?? ""), due: due)) != nil {
+                let head = Finish.reviewReminderText(ticket, nil)
+                // Un solo «Revisar KEY» pendiente: cada commit nuevo lo reprograma, no lo duplica.
+                if (try? data.addReminder(Finish.reviewReminderText(ticket, localText ?? issue?.summary ?? ""), due: due,
+                                          sameAs: { $0 == head || $0.hasPrefix("\(head) · ") })) != nil {
                     remindAt = due
                     refreshLocal()
                 }

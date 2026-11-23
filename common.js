@@ -213,9 +213,17 @@ export function addNote(text) {
     writeJson(NOTES_PATH, [...readNotes(), {text, ts: Date.now()}]);
 }
 
-export function addReminder(text, due) {
+/** Puro. Añade el recordatorio, o si `sameAs` casa con uno pendiente, lo reprograma (sin duplicar). */
+export function upsertReminderList(list, text, due, id, sameAs = null) {
+    const old = sameAs && list.find(r => !r.done && sameAs(r.text ?? ''));
+    if (old)
+        return list.map(r => (r === old ? {...r, text, due: due.toISOString()} : r));
+    return [...list, {id, text, due: due.toISOString(), done: false, snoozes: 0}];
+}
+
+export function addReminder(text, due, sameAs = null) {
     const id = `${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
-    writeJson(REMINDERS_PATH, [...readReminders(), {id, text, due: due.toISOString(), done: false, snoozes: 0}]);
+    writeJson(REMINDERS_PATH, upsertReminderList(readReminders(), text, due, id, sameAs));
 }
 
 /** Lectura-modificación-escritura de un recordatorio por id. */

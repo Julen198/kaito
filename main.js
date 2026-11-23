@@ -1149,7 +1149,10 @@ const indicatorClass = loadId => (Indicator ??= GObject.registerClass({
         if (rm > 0) {
             try {
                 remindAt = new Date(Date.now() + rm * 60000);
-                addReminder(reviewReminderText(a.ticket, local?.text ?? issue?.summary ?? ''), remindAt);
+                // Un solo «Revisar KEY» pendiente: cada commit nuevo del agente lo reprograma, no lo duplica.
+                const head = reviewReminderText(a.ticket, '');
+                addReminder(reviewReminderText(a.ticket, local?.text ?? issue?.summary ?? ''), remindAt,
+                    t => t === head || t.startsWith(`${head} · `));
             } catch (e) {
                 remindAt = null;
                 console.warn(`kaito: recordatorio de revisión: ${e.message}`);

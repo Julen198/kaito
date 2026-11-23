@@ -47,6 +47,11 @@ final class StoreTests: XCTestCase {
         try s.completeReminder(id)
         XCTAssertTrue(s.reminders().first?.done == true)
         XCTAssertEqual(ISODate.parse("2026-11-19T10:00:00.000+0100")?.timeIntervalSince1970, 1_795_078_800)
+        // sameAs reprograma el pendiente en vez de duplicarlo.
+        let r1 = try s.addReminder("Revisar R-1 · x", due: now, now: now, sameAs: { $0.hasPrefix("Revisar R-1 · ") })
+        let r2 = try s.addReminder("Revisar R-1 · x", due: now.addingTimeInterval(60), now: now, sameAs: { $0.hasPrefix("Revisar R-1 · ") })
+        XCTAssertEqual(r1, r2)
+        XCTAssertEqual(s.reminders().filter { $0.text.hasPrefix("Revisar R-1") }.count, 1)
     }
 
     func testConfig() throws {

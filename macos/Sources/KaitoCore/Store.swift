@@ -112,9 +112,16 @@ public struct DataStore: Sendable {
         String(Int64(now.timeIntervalSince1970 * 1000), radix: 36) + String(Int.random(in: 0..<1296), radix: 36)
     }
 
+    /// `sameAs`: si casa con un recordatorio pendiente, se reprograma ese en vez de añadir otro.
     @discardableResult
-    public func addReminder(_ text: String, due: Date, now: Date = Date()) throws -> String {
+    public func addReminder(_ text: String, due: Date, now: Date = Date(), sameAs: ((String) -> Bool)? = nil) throws -> String {
         var list = readList(paths.remindersPath)
+        if let same = sameAs, let i = list.firstIndex(where: { $0["done"]?.bool != true && same($0["text"]?.string ?? "") }) {
+            list[i]["text"] = .string(text)
+            list[i]["due"] = .string(ISODate.string(due))
+            try writeList(paths.remindersPath, list)
+            return list[i]["id"]?.string ?? ""
+        }
         let id = Self.newReminderId(now: now)
         list.append(["id": .string(id), "text": .string(text), "due": .string(ISODate.string(due)), "done": false, "snoozes": 0])
         try writeList(paths.remindersPath, list)

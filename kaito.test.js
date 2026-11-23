@@ -745,3 +745,17 @@ eq(mapSearchIssue({key: 'R-1', fields: {issuetype: {name: 'Task'}}}).issuetype, 
 }
 
 print(`kaito.test.js: ${n} comprobaciones OK`);
+
+// 0.6.3: un commit nuevo reprograma el «Revisar KEY» pendiente en vez de duplicarlo.
+{
+    const {upsertReminderList: up} = await import('./common.js');
+    const d1 = new Date(1e12), d2 = new Date(2e12);
+    const same = t => t === 'Revisar R-1' || t.startsWith('Revisar R-1 · ');
+    let l = up([], 'Revisar R-1 · x', d1, 'a', same);
+    l = up(l, 'Revisar R-1 · x', d2, 'b', same);
+    if (l.length !== 1 || l[0].id !== 'a' || l[0].due !== d2.toISOString()) throw new Error('upsert duplica');
+    l = up(l, 'Revisar R-10', d1, 'c', t => t === 'Revisar R-10' || t.startsWith('Revisar R-10 · '));
+    if (l.length !== 2) throw new Error('R-10 no es R-1');
+    l[0].done = true;
+    if (up(l, 'Revisar R-1', d1, 'd', same).length !== 3) throw new Error('hecho no se reutiliza');
+}
