@@ -223,4 +223,14 @@ final class JiraTests: XCTestCase {
             "",
         ].joined(separator: "\n"))
     }
+
+    func testMatchesFiltersByKeyOrSummary() {
+        var i = JiraIssue(key: "RUN-123")
+        i.summary = "Arreglar el botón de Inicio"
+        XCTAssertTrue(JiraViews.matches(i, ""))
+        XCTAssertTrue(JiraViews.matches(i, "  "))
+        XCTAssertTrue(JiraViews.matches(i, "run-12"))
+        XCTAssertTrue(JiraViews.matches(i, "BOTON"))
+        XCTAssertFalse(JiraViews.matches(i, "zzz"))
+    }
 }

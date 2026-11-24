@@ -8,7 +8,7 @@ import {
     cwdFromJsonl, sendIssueToClaude, PROMPT_MAX, formatIssueDetail, rankRepos, repoTokens, scanRepos, filterRepos,
     usageColor, toEpochS, parseClaudeUsage, parseCodexLine, lastCodexUsage, pickWindows, applyStaleness, formatReset,
     usageLabel, ageLabel, usageView, readCodexUsage, readClaudeUsage,
-    canDecide, agentsByTicket, shouldShowDaily, dailySummaryLines, localDay, warpTabToml, sortIssues, statusGroup,
+    canDecide, agentsByTicket, shouldShowDaily, dailySummaryLines, localDay, warpTabToml, sortIssues, statusGroup, matchesIssueFilter,
     viewJql, visibleViews, normalizeCustomViews, projectsFromIssues, shortName, mapSearchIssue, descriptionSnippet, ticketDetailLine, RECENT_JQL,
     terminalMigration, resolveTerminal, gnomeTerminalArgv, kgxArgv, ptyxisExportsTab, terminalFocusLevel,
     terminalFocusTarget, parseEnviron, TERMINALS, parseUpdateMarker, firstErrorLine, parseCheck, changelogBody,
@@ -371,6 +371,8 @@ eq([shortName('Julen Pérez García'), shortName('ana'), shortName('  '), shortN
 eq(mapSearchIssue({key: 'RUN-1', fields: {summary: 's', status: {name: 'En curso', statusCategory: {key: 'indeterminate'}}, assignee: {accountId: 'a1', displayName: 'Ana B'}}}).assignee,
     {accountId: 'a1', displayName: 'Ana B'}, 'responsable mapeado');
 eq(mapSearchIssue({key: 'RUN-2', fields: {}}).assignee, null, 'sin responsable');
+eq([matchesIssueFilter({key: 'AB-1', summary: 'Arreglar Login'}, 'ab-1'), matchesIssueFilter({key: 'AB-1', summary: 'Arreglar Login'}, ' login '),
+    matchesIssueFilter({key: 'AB-1', summary: 'x'}, 'zzz'), matchesIssueFilter({key: 'AB-1'}, ''), matchesIssueFilter({key: 'AB-1'}, null)], [true, true, false, true, true], 'matchesIssueFilter');
 eq(sortIssues([mapSearchIssue({key: 'A-1', fields: {status: {statusCategory: {key: 'done'}}}}), mapSearchIssue({key: 'A-2', fields: {}})]).map(i => i.key), ['A-2', 'A-1'], 'sortIssues también en vistas');
 
 // Filtro y escaneo de repos

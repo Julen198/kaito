@@ -908,6 +908,12 @@ export function statusGroup(issue) {
     return issue.category === 'indeterminate' ? 0 : issue.category === 'new' ? 1 : 2;
 }
 
+/** ¿El ticket coincide con el filtro (clave o título, sin mayúsculas)? */
+export function matchesIssueFilter(issue, q) {
+    const t = (q ?? '').trim().toLowerCase();
+    return !t || `${issue.key ?? ''} ${issue.summary ?? ''}`.toLowerCase().includes(t);
+}
+
 /**
  * Puro. Ordena tickets: grupo de estado (statusGroup), luego prioridad (más alta primero, desconocida
  * al final), luego `updated` más reciente, y por último el orden de la API. No modifica la entrada.

@@ -65,6 +65,14 @@ public enum JiraViews {
     public static let recentJql = "(assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser()) " +
         "AND updated >= -24h ORDER BY updated DESC"
 
+    /// Filtro de tickets por clave o título (sin mayúsculas ni tildes). Consulta vacía: todos.
+    public static func matches(_ issue: JiraIssue, _ q: String) -> Bool {
+        let q = q.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.isEmpty { return true }
+        let opts: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        return issue.key.range(of: q, options: opts) != nil || issue.summary.range(of: q, options: opts) != nil
+    }
+
     public static func projectOf(_ key: String) -> String { String(key.split(separator: "-", omittingEmptySubsequences: false).first ?? "") }
 
     public static func projectsFromIssues(_ issues: [JiraIssue]) -> [String] {

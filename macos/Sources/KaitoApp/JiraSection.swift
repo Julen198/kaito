@@ -5,19 +5,43 @@ import SwiftUI
 @MainActor
 struct JiraSection: View {
     @EnvironmentObject var model: AppModel
+    @State private var searching = false
+    @State private var filter = ""
+    @FocusState private var filterFocused: Bool
 
     var body: some View {
-        let list = model.issues[model.jiraView] ?? []
+        let all = model.issues[model.jiraView] ?? []
+        let list = filter.isEmpty ? all : all.filter { JiraViews.matches($0, filter) }
         VStack(alignment: .leading, spacing: 6) {
-            SectionHeader(title: "Jira", count: list.count)
-            if model.views.count > 1 {
-                Picker("", selection: Binding(get: { model.jiraView }, set: { model.selectView($0) })) {
-                    ForEach(model.views, id: \.id) { v in
-                        Text(v.name).tag(v.id)
+            SectionHeader(title: "Jira", count: all.count)
+            HStack(spacing: 6) {
+                if model.views.count > 1 {
+                    Picker("", selection: Binding(get: { model.jiraView }, set: { model.selectView($0) })) {
+                        ForEach(model.views, id: \.id) { v in
+                            Text(v.name).tag(v.id)
+                        }
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                } else {
+                    Spacer()
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                Button {
+                    searching.toggle()
+                    if searching { DispatchQueue.main.async { filterFocused = true } } else { filter = "" }
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(searching ? Color.accentColor : Color.secondary)
+                .help("Filtrar tickets")
+            }
+            if searching {
+                TextField("Filtrar por clave o título…", text: $filter)
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                    .focused($filterFocused)
+                    .onExitCommand { searching = false; filter = "" }
             }
             if let issue = model.repoPickIssue {
                 RepoPicker(issue: issue)
@@ -25,7 +49,7 @@ struct JiraSection: View {
                 if let msg = model.jiraMessage { EmptyRow(text: msg) }
                 if model.jiraLoading { ProgressView().controlSize(.small) }
                 if list.isEmpty && model.jiraMessage == nil && !model.jiraLoading {
-                    EmptyRow(text: emptyText)
+                    EmptyRow(text: filter.isEmpty ? emptyText : "Ningún ticket coincide")
                 }
                 ForEach(list) { i in
                     IssueRow(issue: i, view: model.jiraView)

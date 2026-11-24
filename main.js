@@ -28,7 +28,7 @@ import {
     processChain, terminalFocusTarget, cancelPendingUris,
     installedProviders, collectOtherAgents, changelogBody, readUpdateState, writeUpdateState,
     readBoard, readTodos, patchBoardTask, addBoardTask, OPEN_KANBAN_PATH, INBOX_PATH, readInbox, writeInbox,
-    canDecide, writeDecision, patchReminder, repoBranch,
+    canDecide, writeDecision, patchReminder, repoBranch, matchesIssueFilter,
 } from './common.js';
 import {KanbanBoard} from './kanban.js';
 import {InboxPanel} from './inboxui.js';
@@ -1685,7 +1685,7 @@ const indicatorClass = loadId => (Indicator ??= GObject.registerClass({
                 return [this._emptySpec(`Jira no responde: ${j.error}`)];
             if (!j.issues.length)
                 return [this._emptySpec(this._jiraLoaded ? 'No tienes tickets abiertos' : 'Cargando…')];
-            return j.issues.flatMap(i => this._issueSpecs(i, j.base, view));
+            return this._issueList(j.issues, j.base, view);
         }
         const st = this._views[view];
         if (!st || st.loading)
@@ -1696,7 +1696,13 @@ const indicatorClass = loadId => (Indicator ??= GObject.registerClass({
             return [this._emptySpec(`Jira no responde: ${st.error}`)];
         if (!st.issues.length)
             return [this._emptySpec(VIEW_EMPTY[view] ?? 'Sin tickets')];
-        return st.issues.flatMap(i => this._issueSpecs(i, st.base, view));
+        return this._issueList(st.issues, st.base, view);
+    }
+
+    /** Aplica el filtro de la lupa; si no queda nada, un aviso en lugar de la lista. */
+    _issueList(issues, base, view) {
+        const l = issues.filter(i => matchesIssueFilter(i, this._jiraFilter));
+        return l.length ? l.flatMap(i => this._issueSpecs(i, base, view)) : [this._emptySpec('Ningún ticket coincide')];
     }
 
     /** ¿Ofrecer "Asignarme" en esta fila? En "Sin asignar" y en el sprint si no es tuyo. */
@@ -1830,12 +1836,51 @@ const indicatorClass = loadId => (Indicator ??= GObject.registerClass({
                 box.last_child.add_child(btn);
                 this._tabButtons.push(btn);
             });
+            const search = new St.Button({
+                style_class: 'kaito-tab', child: new St.Icon({icon_name: 'system-search-symbolic', icon_size: 12}),
+                can_focus: true, track_hover: true, accessible_name: 'Filtrar tickets',
+            });
+            search.connect('clicked', () => this._toggleJiraSearch(box));
+            if (!box.last_child)
+                box.add_child(new St.BoxLayout({style_class: 'kaito-tabs-row'}));
+            box.last_child.add_child(new St.Widget({x_expand: true}));
+            box.last_child.add_child(search);
+            if (this._jiraSearchOpen) {
+                const entry = new St.Entry({
+                    style_class: 'kaito-entry', hint_text: 'Filtrar por clave o título…',
+                    text: this._jiraFilter ?? '', can_focus: true, x_expand: true,
+                });
+                entry.clutter_text.connect('text-changed', () => {
+                    this._jiraFilter = entry.get_text();
+                    this._renderSection('jira');
+                });
+                entry.clutter_text.connect('key-press-event', (_a, ev) => {
+                    if (ev.get_key_symbol() !== Clutter.KEY_Escape)
+                        return Clutter.EVENT_PROPAGATE;
+                    this._toggleJiraSearch(box);
+                    return Clutter.EVENT_STOP;
+                });
+                box.add_child(entry);
+                if (box === this._focusSearchIn)
+                    entry.grab_key_focus();
+            }
         };
         fill(this._jiraTabsBox);
         if (this._cardJiraTabs)
             fill(this._cardJiraTabs);
         this._syncTabClasses();
         this._syncTabsVisible();
+    }
+
+    /** Abre/cierra el filtro de tickets (al cerrar se borra el filtro). */
+    _toggleJiraSearch(box) {
+        this._jiraSearchOpen = !this._jiraSearchOpen;
+        if (!this._jiraSearchOpen)
+            this._jiraFilter = '';
+        this._focusSearchIn = box;
+        this._renderJiraTabs();
+        this._focusSearchIn = null;
+        this._renderSection('jira');
     }
 
     /** Pestañas visibles si hay más de una vista y no se está eligiendo repo. */
