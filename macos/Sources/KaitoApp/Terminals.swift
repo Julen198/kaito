@@ -59,27 +59,27 @@ enum Terminals {
 
     /// Ejecuta un comando en una terminal visible según la preferencia (auto|terminal|iterm|warp → Terminal).
     @MainActor
-    static func runInTerminal(_ command: String, preference: String) throws {
+    static func runInTerminal(_ command: String, preference: String, title: String? = nil) throws {
         let which = TerminalScripts.resolve(preference, itermRunning: running(TerminalScripts.itermBundle) != nil)
-        let script = which == "iterm" ? TerminalScripts.runInITerm(command) : TerminalScripts.runInTerminal(command)
+        let script = which == "iterm" ? TerminalScripts.runInITerm(command, title: title) : TerminalScripts.runInTerminal(command, title: title)
         let r = runAppleScript(script)
         if !r.ok { throw KaitoError.message(r.result) }
     }
 
     /// Abre Claude con el prompt del ticket en el repo.
     @MainActor
-    static func launchClaude(key: String, repo: String, promptPath: String, preference: String) throws {
+    static func launchClaude(key: String, repo: String, promptPath: String, preference: String, title: String? = nil) throws {
         guard repo.hasPrefix("/"), FileUtil.isDir(repo) else { throw KaitoError.message("no existe \(repo)") }
         let which = TerminalScripts.resolve(preference, itermRunning: running(TerminalScripts.itermBundle) != nil)
         if which == "warp" {
             let paths = KaitoPaths.default
             let name = "kaito-\(key).yaml"
             try FileUtil.writeText("\(paths.warpLaunchDir)/\(name)",
-                                   JiraViews.warpLaunchYaml(key: key, repo: repo, promptPath: promptPath))
+                                   JiraViews.warpLaunchYaml(key: key, repo: repo, promptPath: promptPath, title: title))
             guard let url = URL(string: "warp://launch/\(name)") else { throw KaitoError.message("URL de Warp no válida") }
             if !NSWorkspace.shared.open(url) { throw KaitoError.message("No se pudo abrir Warp") }
             return
         }
-        try runInTerminal(TerminalScripts.claudeLaunchCommand(repo: repo, promptPath: promptPath), preference: which)
+        try runInTerminal(TerminalScripts.claudeLaunchCommand(repo: repo, promptPath: promptPath), preference: which, title: title)
     }
 }

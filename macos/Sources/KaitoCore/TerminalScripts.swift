@@ -60,18 +60,41 @@ public enum TerminalScripts {
     }
 
     /// Terminal.app: ejecuta el comando en una ventana nueva.
-    public static func runInTerminal(_ command: String) -> String {
-        """
+    /// Con título, se pone como propiedad AppleScript (nunca dentro del comando de shell).
+    public static func runInTerminal(_ command: String, title: String? = nil) -> String {
+        guard let title else {
+            return """
+            tell application id "\(terminalBundle)"
+                activate
+                do script \(quote(command))
+            end tell
+            """
+        }
+        return """
         tell application id "\(terminalBundle)"
             activate
-            do script \(quote(command))
+            set t to do script \(quote(command))
+            set custom title of t to \(quote(title))
         end tell
         """
     }
 
     /// iTerm2: pestaña nueva en la ventana actual (o ventana nueva) y escribe el comando.
-    public static func runInITerm(_ command: String) -> String {
-        """
+    public static func runInITerm(_ command: String, title: String? = nil) -> String {
+        guard let title else {
+            return """
+            tell application id "\(itermBundle)"
+                activate
+                if (count of windows) is 0 then
+                    create window with default profile
+                else
+                    tell current window to create tab with default profile
+                end if
+                tell current session of current window to write text \(quote(command))
+            end tell
+            """
+        }
+        return """
         tell application id "\(itermBundle)"
             activate
             if (count of windows) is 0 then
@@ -79,7 +102,10 @@ public enum TerminalScripts {
             else
                 tell current window to create tab with default profile
             end if
-            tell current session of current window to write text \(quote(command))
+            tell current session of current window
+                set name to \(quote(title))
+                write text \(quote(command))
+            end tell
         end tell
         """
     }

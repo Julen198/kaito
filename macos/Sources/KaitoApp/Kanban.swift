@@ -63,7 +63,8 @@ extension AppModel {
             let prompt = Board.localTaskPrompt(task, repo: repo, branch: Repos.branch(repo))
             let promptPath = "\(paths.promptsDir)/\(key).txt"
             try FileUtil.writeText(promptPath, prompt, dirMode: 0o700)
-            try Terminals.launchClaude(key: key, repo: repo, promptPath: promptPath, preference: cfg.terminal)
+            try Terminals.launchClaude(key: key, repo: repo, promptPath: promptPath, preference: cfg.terminal,
+                                      title: JiraViews.terminalTitle(key: key, summary: task.text))
             show("\(key) enviada a Claude en \(baseName(repo) ?? repo)")
         } catch {
             show("No se pudo mandar \(key) a Claude: \(error.localizedDescription)")

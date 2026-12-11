@@ -8,7 +8,7 @@ import {
     cwdFromJsonl, sendIssueToClaude, PROMPT_MAX, formatIssueDetail, rankRepos, repoTokens, scanRepos, filterRepos,
     usageColor, toEpochS, parseClaudeUsage, parseCodexLine, lastCodexUsage, pickWindows, applyStaleness, formatReset,
     usageLabel, ageLabel, usageView, readCodexUsage, readClaudeUsage,
-    canDecide, agentsByTicket, shouldShowDaily, dailySummaryLines, localDay, warpTabToml, sortIssues, statusGroup, matchesIssueFilter,
+    canDecide, agentsByTicket, shouldShowDaily, dailySummaryLines, localDay, warpTabToml, terminalTitle, sortIssues, statusGroup, matchesIssueFilter,
     viewJql, visibleViews, normalizeCustomViews, projectsFromIssues, shortName, mapSearchIssue, descriptionSnippet, ticketDetailLine, RECENT_JQL,
     terminalMigration, resolveTerminal, gnomeTerminalArgv, kgxArgv, ptyxisExportsTab, terminalFocusLevel,
     terminalFocusTarget, parseEnviron, TERMINALS, parseUpdateMarker, firstErrorLine, parseCheck, changelogBody,
@@ -264,6 +264,10 @@ for (const k of ['highest', 'high', 'medium', 'low', 'lowest']) {
     eq(GdkPixbuf.Pixbuf.new_from_file(path).get_width(), 16, `svg ${k}`);
 }
 
+eq(terminalTitle({key: 'K-1', summary: ''}), 'K-1', 'título sin resumen');
+eq(terminalTitle({key: 'K-1', summary: ' Crear  página\nperfil '}), 'K-1 · Crear página perfil', 'título con resumen');
+eq(terminalTitle({key: 'K-1', summary: 'x'.repeat(50)}), `K-1 · ${'x'.repeat(39)}…`, 'título recortado');
+
 // sendIssueToClaude con lanzador falso, solo en un XDG temporal
 if (GLib.getenv('XDG_CACHE_HOME')?.startsWith('/tmp') && GLib.getenv('XDG_DATA_HOME')?.startsWith('/tmp')) {
     const repo = GLib.dir_make_tmp('kaito-repo-XXXXXX');
@@ -271,19 +275,19 @@ if (GLib.getenv('XDG_CACHE_HOME')?.startsWith('/tmp') && GLib.getenv('XDG_DATA_H
     const t = sendIssueToClaude({issue, base: 'https://x', description: 'desc', repo, terminal: 'warp'}, o => (got = o));
     eq(got.uri, 'warp://tab_config/kaito-RUN-123', 'uri warp pestaña');
     eq(t.tomlPath.endsWith('/warp-terminal/tab_configs/kaito-RUN-123.toml'), true, 'ruta toml');
-    eq(new TextDecoder().decode(GLib.file_get_contents(t.tomlPath)[1]), warpTabToml('RUN-123', repo, t.promptPath), 'toml escrito');
+    eq(new TextDecoder().decode(GLib.file_get_contents(t.tomlPath)[1]), warpTabToml('RUN-123', repo, t.promptPath, terminalTitle(issue)), 'toml escrito');
     const w = sendIssueToClaude({issue, base: 'https://x', description: 'desc', repo, terminal: 'warp-window'}, o => (got = o));
     eq(got.uri, 'warp://launch/kaito-RUN-123.yaml', 'uri warp ventana');
-    eq(new TextDecoder().decode(GLib.file_get_contents(w.yamlPath)[1]), warpLaunchYaml('RUN-123', repo, w.promptPath), 'yaml escrito');
+    eq(new TextDecoder().decode(GLib.file_get_contents(w.yamlPath)[1]), warpLaunchYaml('RUN-123', repo, w.promptPath, terminalTitle(issue)), 'yaml escrito');
     eq(new TextDecoder().decode(GLib.file_get_contents(w.promptPath)[1]), buildPrompt(issue, 'https://x', 'desc', repo, null), 'prompt escrito');
     const probe = (cmds, fp = false, ver = null) => ({has: c => cmds.includes(c), ptyxisFlatpak: () => fp, ptyxisVersion: () => ver});
     const p = sendIssueToClaude({issue, base: 'https://x', description: null, repo, terminal: 'ptyxis'}, o => (got = o), probe(['ptyxis']));
-    eq(got.argv, ptyxisArgv(repo, p.promptPath, 'RUN-123'), 'argv ptyxis');
+    eq(got.argv, ptyxisArgv(repo, p.promptPath, terminalTitle(issue)), 'argv ptyxis');
     eq(p.terminal, 'ptyxis', 'terminal resuelto');
     const au = sendIssueToClaude({issue, base: 'https://x', description: null, repo, terminal: 'auto'}, o => (got = o), probe(['warp-terminal'], true, 'Ptyxis 53.0'));
     eq([au.terminal, got.argv.slice(0, 4)], ['ptyxis', ['flatpak', 'run', 'app.devsuite.Ptyxis', '--tab']], 'auto: ptyxis flatpak 53 antes que warp');
     const gt = sendIssueToClaude({issue, base: 'https://x', description: null, repo, terminal: 'auto'}, o => (got = o), probe(['gnome-terminal', 'kgx']));
-    eq(got.argv, gnomeTerminalArgv(repo, gt.promptPath, 'RUN-123'), 'auto: gnome-terminal');
+    eq(got.argv, gnomeTerminalArgv(repo, gt.promptPath, terminalTitle(issue)), 'auto: gnome-terminal');
     sendIssueToClaude({issue, base: 'https://x', description: null, repo, terminal: 'kgx'}, o => (got = o), probe([]));
     eq(got.argv[0], 'kgx', 'kgx explícito');
     const aw = sendIssueToClaude({issue, base: 'https://x', description: null, repo, terminal: 'auto'}, o => (got = o), probe(['warp-terminal']));

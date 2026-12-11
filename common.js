@@ -1165,14 +1165,14 @@ export function buildPrompt(issue, base, detail, repo = null, branch = null, exi
 export const shQuote = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
 /** Puro. Launch configuration de Warp (YAML; las cadenas van como JSON, que es YAML válido). */
-export function warpLaunchYaml(key, repo, promptPath) {
+export function warpLaunchYaml(key, repo, promptPath, title = key) {
     const q = JSON.stringify;
     return [
         '---',
         `name: ${q(`kaito-${key}`)}`,
         'windows:',
         '  - tabs:',
-        `      - title: ${q(key)}`,
+        `      - title: ${q(title)}`,
         '        layout:',
         `          cwd: ${q(repo)}`,
         '          commands:',
@@ -1188,10 +1188,10 @@ const tomlStr = v => JSON.stringify(String(v)).replace(/\x7f/g, '\\u007f');
  * Puro. Tab Config de Warp (TOML): una pestaña con un panel de terminal en `repo` que lanza Claude.
  * Sin [params]: así Warp no pregunta nada al abrirla.
  */
-export function warpTabToml(key, repo, promptPath) {
+export function warpTabToml(key, repo, promptPath, title = key) {
     return [
         `name = ${tomlStr(`kaito ${key}`)}`,
-        `title = ${tomlStr(key)}`,
+        `title = ${tomlStr(title)}`,
         '',
         '[[panes]]',
         'id = "claude"',
@@ -1201,6 +1201,14 @@ export function warpTabToml(key, repo, promptPath) {
         'is_focused = true',
         '',
     ].join('\n');
+}
+
+/** Puro. Título de la pestaña: clave + resumen recortado (la rama ya la pinta la terminal). */
+export function terminalTitle(issue, max = 40) {
+    const s = String(issue.summary ?? '').replace(/\s+/g, ' ').trim();
+    if (!s)
+        return issue.key;
+    return `${issue.key} · ${s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s}`;
 }
 
 /** Puro. Comando de shell que arranca Claude con el prompt del fichero (el ticket nunca va en argv). */
@@ -1363,11 +1371,12 @@ export function sendIssueToClaude({issue, base, description, repo, terminal, pro
     // `prompt`: texto ya hecho (tareas locales del tablero, board.js localTaskPrompt); si no, el del ticket.
     GLib.file_set_contents(promptPath, prompt ?? buildPrompt(issue, base, description, repo, repoBranch(repo), existing));
     const openUri = launch ?? (o => openUriSoon(o.uri));
+    const title = terminalTitle(issue);
     if (term.id === 'warp') {
         GLib.mkdir_with_parents(WARP_TAB_DIR, 0o755);
         const stem = `kaito-${issue.key}`;
         const tomlPath = GLib.build_filenamev([WARP_TAB_DIR, `${stem}.toml`]);
-        GLib.file_set_contents(tomlPath, warpTabToml(issue.key, repo, promptPath));
+        GLib.file_set_contents(tomlPath, warpTabToml(issue.key, repo, promptPath, title));
         pruneWarpTabs(`${stem}.toml`);
         const uri = `warp://tab_config/${stem}`;
         openUri({uri});
@@ -1377,14 +1386,14 @@ export function sendIssueToClaude({issue, base, description, repo, terminal, pro
         GLib.mkdir_with_parents(WARP_LAUNCH_DIR, 0o755);
         const name = `kaito-${issue.key}.yaml`;
         const yamlPath = GLib.build_filenamev([WARP_LAUNCH_DIR, name]);
-        GLib.file_set_contents(yamlPath, warpLaunchYaml(issue.key, repo, promptPath));
+        GLib.file_set_contents(yamlPath, warpLaunchYaml(issue.key, repo, promptPath, title));
         const uri = `warp://launch/${name}`;
         openUri({uri});
         return {terminal: term.id, promptPath, yamlPath, uri};
     }
-    const argv = term.id === 'gnome-terminal' ? gnomeTerminalArgv(repo, promptPath, issue.key)
-        : term.id === 'kgx' ? kgxArgv(repo, promptPath, issue.key)
-            : ptyxisArgv(repo, promptPath, issue.key, term.flatpak);
+    const argv = term.id === 'gnome-terminal' ? gnomeTerminalArgv(repo, promptPath, title)
+        : term.id === 'kgx' ? kgxArgv(repo, promptPath, title)
+            : ptyxisArgv(repo, promptPath, title, term.flatpak);
     (launch ?? (() => Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE)))({argv});
     return {terminal: term.id, promptPath, argv};
 }

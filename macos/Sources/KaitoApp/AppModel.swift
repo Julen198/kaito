@@ -413,7 +413,8 @@ final class AppModel: ObservableObject {
                 let prompt = JiraViews.buildPrompt(issue, base: base, detail: detail, repo: repo, branch: Repos.branch(repo), existing: existing)
                 let promptPath = "\(paths.promptsDir)/\(issue.key).txt"
                 try FileUtil.writeText(promptPath, prompt, dirMode: 0o700)
-                try Terminals.launchClaude(key: issue.key, repo: repo, promptPath: promptPath, preference: cfg.terminal)
+                try Terminals.launchClaude(key: issue.key, repo: repo, promptPath: promptPath, preference: cfg.terminal,
+                                          title: JiraViews.terminalTitle(key: issue.key, summary: issue.summary))
                 show("\(issue.key) enviado a Claude en \(baseName(repo) ?? repo)")
             } catch {
                 show("No se pudo mandar \(issue.key) a Claude: \(error.localizedDescription)")

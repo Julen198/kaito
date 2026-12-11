@@ -207,6 +207,15 @@ final class JiraTests: XCTestCase {
         XCTAssertNil(JiraViews.pickReadyTransition(tr.filter { $0.id != "11" }))
     }
 
+    func testTerminalTitle() {
+        XCTAssertEqual(JiraViews.terminalTitle(key: "K-1", summary: ""), "K-1")
+        XCTAssertEqual(JiraViews.terminalTitle(key: "K-1", summary: nil), "K-1")
+        XCTAssertEqual(JiraViews.terminalTitle(key: "K-1", summary: " Crear  página\nperfil "), "K-1 · Crear página perfil")
+        XCTAssertEqual(JiraViews.terminalTitle(key: "K-1", summary: String(repeating: "x", count: 50)),
+                       "K-1 · " + String(repeating: "x", count: 39) + "…")
+        XCTAssertTrue(JiraViews.warpLaunchYaml(key: "K-1", repo: "/r", promptPath: "/p", title: "K-1 · Hola").contains("- title: \"K-1 · Hola\""))
+    }
+
     func testWarpYaml() {
         XCTAssertEqual(shQuote("a'b"), "'a'\\''b'")
         let yaml = JiraViews.warpLaunchYaml(key: "RUN-123", repo: "/home/u/my repo", promptPath: "/home/u/.cache/kaito/prompts/RUN-123.txt")

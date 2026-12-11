@@ -319,15 +319,22 @@ public enum JiraViews {
         return out
     }
 
+    /// Título de la pestaña: clave + resumen recortado (la rama ya la pinta la terminal).
+    public static func terminalTitle(key: String, summary: String?, max: Int = 40) -> String {
+        let s = collapseSpaces(summary ?? "")
+        if s.isEmpty { return key }
+        return "\(key) · " + (s.count > max ? trimmed(String(s.prefix(max - 1))) + "…" : s)
+    }
+
     /// Launch configuration de Warp (YAML; las cadenas van como JSON, que es YAML válido).
-    public static func warpLaunchYaml(key: String, repo: String, promptPath: String) -> String {
+    public static func warpLaunchYaml(key: String, repo: String, promptPath: String, title: String? = nil) -> String {
         func q(_ s: String) -> String { JSON.string(s).serialized() }
         return [
             "---",
             "name: \(q("kaito-\(key)"))",
             "windows:",
             "  - tabs:",
-            "      - title: \(q(key))",
+            "      - title: \(q(title ?? key))",
             "        layout:",
             "          cwd: \(q(repo))",
             "          commands:",
