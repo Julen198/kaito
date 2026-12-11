@@ -116,11 +116,13 @@ public struct DataStore: Sendable {
     @discardableResult
     public func addReminder(_ text: String, due: Date, now: Date = Date(), sameAs: ((String) -> Bool)? = nil) throws -> String {
         var list = readList(paths.remindersPath)
-        if let same = sameAs, let i = list.firstIndex(where: { $0["done"]?.bool != true && same($0["text"]?.string ?? "") }) {
-            list[i]["text"] = .string(text)
-            list[i]["due"] = .string(ISODate.string(due))
+        if let same = sameAs, let i = list.firstIndex(where: { $0["done"]?.bool != true && same($0["text"]?.string ?? "") }),
+           var o = list[i].object {
+            o["text"] = .string(text)
+            o["due"] = .string(ISODate.string(due))
+            list[i] = .object(o)
             try writeList(paths.remindersPath, list)
-            return list[i]["id"]?.string ?? ""
+            return o["id"]?.string ?? ""
         }
         let id = Self.newReminderId(now: now)
         list.append(["id": .string(id), "text": .string(text), "due": .string(ISODate.string(due)), "done": false, "snoozes": 0])
