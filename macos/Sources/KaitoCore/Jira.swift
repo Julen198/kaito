@@ -327,7 +327,8 @@ public enum JiraViews {
     }
 
     /// Launch configuration de Warp (YAML; las cadenas van como JSON, que es YAML válido).
-    public static func warpLaunchYaml(key: String, repo: String, promptPath: String, title: String? = nil) -> String {
+    public static func warpLaunchYaml(key: String, repo: String, promptPath: String, title: String? = nil,
+                                      session: ClaudeSession? = nil) -> String {
         func q(_ s: String) -> String { JSON.string(s).serialized() }
         return [
             "---",
@@ -338,14 +339,17 @@ public enum JiraViews {
             "        layout:",
             "          cwd: \(q(repo))",
             "          commands:",
-            "            - exec: \(q(claudeCommand(promptPath: promptPath)))",
+            "            - exec: \(q(claudeCommand(promptPath: promptPath, session: session)))",
             "",
         ].joined(separator: "\n")
     }
 
     /// Comando de shell que arranca Claude con el prompt del fichero (el ticket nunca va en argv).
-    public static func claudeCommand(promptPath: String) -> String {
-        "claude \"$(cat \(shQuote(promptPath)))\""
+    /// Con `session`: retoma la conversación (`--resume`) o la crea con ese id (`--session-id`).
+    public static func claudeCommand(promptPath: String, session: ClaudeSession? = nil) -> String {
+        let prompt = "\"$(cat \(shQuote(promptPath)))\""
+        guard let s = session, TicketSessions.isUUID(s.id) else { return "claude \(prompt)" }
+        return s.resume ? "claude --resume \(shQuote(s.id))" : "claude --session-id \(shQuote(s.id)) \(prompt)"
     }
 
     // MARK: repos

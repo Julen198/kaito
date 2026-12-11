@@ -24,6 +24,7 @@ public struct KaitoPaths: Sendable {
     public var todosPath: String { "\(confDir)/todos.json" }
     public var kanbanPath: String { "\(confDir)/kanban.json" } // {seq}: contador de ids K-<n>
     public var notesPath: String { "\(confDir)/notes.json" }
+    public var ticketSessionsPath: String { "\(confDir)/ticket-sessions.json" } // clave → {id, repo, ts}
     public var remindersPath: String { "\(confDir)/reminders.json" }
     public var cacheDir: String { "\(cacheHome)/kaito" }
     public var stateDir: String { "\(cacheDir)/state" }

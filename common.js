@@ -59,6 +59,8 @@ export const CLAUDE_PROJECTS = GLib.build_filenamev([GLib.get_home_dir(), '.clau
 export const CLAUDE_SESSIONS = GLib.build_filenamev([GLib.get_home_dir(), '.claude', 'sessions']);
 export const CACHE_DIR = GLib.build_filenamev([GLib.get_user_cache_dir(), 'kaito']);
 export const DISMISSED_PATH = GLib.build_filenamev([CACHE_DIR, 'dismissed.json']);
+// Conversación de Claude por ticket: {KEY: {id, repo, ts}} (para reanudarla con `claude --resume`).
+export const SESSIONS_PATH = GLib.build_filenamev([GLib.get_user_data_dir(), 'kaito', 'ticket-sessions.json']);
 export const PROMPTS_DIR = GLib.build_filenamev([CACHE_DIR, 'prompts']);
 // Respuestas a PermissionRequest que lee hooks/kaito-hook.py.
 export const DECISIONS_DIR = GLib.build_filenamev([CACHE_DIR, 'decisions']);
@@ -778,7 +780,7 @@ export function parseEnviron(bytes) {
 // Procesos de la terminal (o por encima): ahí se deja de subir buscando PTYXIS_TAB / GNOME_TERMINAL_SCREEN,
 // para no heredar la pestaña de otra terminal que lanzó a esta.
 const TERMINAL_COMM_RE = /^(ptyxis|ptyxis-agent|gnome-terminal-|kgx|warp|flatpak-session-|systemd|gnome-shell)/;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Puro. Pestaña exacta del agente a partir de la cadena de procesos [{pid, comm, env}] (del agente hacia
@@ -1165,7 +1167,7 @@ export function buildPrompt(issue, base, detail, repo = null, branch = null, exi
 export const shQuote = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
 /** Puro. Launch configuration de Warp (YAML; las cadenas van como JSON, que es YAML válido). */
-export function warpLaunchYaml(key, repo, promptPath, title = key) {
+export function warpLaunchYaml(key, repo, promptPath, title = key, session = null) {
     const q = JSON.stringify;
     return [
         '---',
@@ -1176,7 +1178,7 @@ export function warpLaunchYaml(key, repo, promptPath, title = key) {
         '        layout:',
         `          cwd: ${q(repo)}`,
         '          commands:',
-        `            - exec: ${q(`claude "$(cat ${shQuote(promptPath)})"`)}`,
+        `            - exec: ${q(claudeCommand(promptPath, session))}`,
         '',
     ].join('\n');
 }
@@ -1188,7 +1190,7 @@ const tomlStr = v => JSON.stringify(String(v)).replace(/\x7f/g, '\\u007f');
  * Puro. Tab Config de Warp (TOML): una pestaña con un panel de terminal en `repo` que lanza Claude.
  * Sin [params]: así Warp no pregunta nada al abrirla.
  */
-export function warpTabToml(key, repo, promptPath, title = key) {
+export function warpTabToml(key, repo, promptPath, title = key, session = null) {
     return [
         `name = ${tomlStr(`kaito ${key}`)}`,
         `title = ${tomlStr(title)}`,
@@ -1197,7 +1199,7 @@ export function warpTabToml(key, repo, promptPath, title = key) {
         'id = "claude"',
         'type = "terminal"',
         `directory = ${tomlStr(repo)}`,
-        `commands = [${tomlStr(`claude "$(cat ${shQuote(promptPath)})"`)}]`,
+        `commands = [${tomlStr(claudeCommand(promptPath, session))}]`,
         'is_focused = true',
         '',
     ].join('\n');
@@ -1211,28 +1213,65 @@ export function terminalTitle(issue, max = 40) {
     return `${issue.key} · ${s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s}`;
 }
 
-/** Puro. Comando de shell que arranca Claude con el prompt del fichero (el ticket nunca va en argv). */
-export const claudeCommand = promptPath => `claude "$(cat ${shQuote(promptPath)})"`;
+
+/**
+ * Puro. Comando de shell que arranca Claude con el prompt del fichero (el ticket nunca va en argv).
+ * `session` = {id, resume}: reanuda esa conversación (sin prompt) o crea una con ese id; sin él, una nueva.
+ */
+export function claudeCommand(promptPath, session = null) {
+    if (session && !UUID_RE.test(session.id))
+        throw new Error(`id de sesión no válido: ${session.id}`);
+    if (session?.resume)
+        return `claude --resume ${shQuote(session.id)}`;
+    return `claude ${session ? `--session-id ${shQuote(session.id)} ` : ''}"$(cat ${shQuote(promptPath)})"`;
+}
+
+/** ¿Existe el transcript <projectsDir>/*\/<id>.jsonl? */
+export function sessionExists(id, projectsDir = CLAUDE_PROJECTS) {
+    if (!UUID_RE.test(id))
+        return false;
+    try {
+        const dir = GLib.Dir.open(projectsDir, 0);
+        let name;
+        while ((name = dir.read_name()) !== null) {
+            if (GLib.file_test(GLib.build_filenamev([projectsDir, name, `${id}.jsonl`]), GLib.FileTest.IS_REGULAR))
+                return true;
+        }
+    } catch (_e) { /* sin ~/.claude/projects */ }
+    return false;
+}
+
+/** Sesión de Claude de un ticket: {id, resume}. Reanuda si el repo coincide y el transcript existe; si no, crea y guarda una. */
+export function ticketSession(key, repo, projectsDir = CLAUDE_PROJECTS) {
+    const map = readJson(SESSIONS_PATH, {});
+    const e = map?.[key];
+    if (e && e.repo === repo && UUID_RE.test(e.id ?? '') && sessionExists(e.id, projectsDir))
+        return {id: e.id, resume: true};
+    const id = GLib.uuid_string_random();
+    GLib.mkdir_with_parents(GLib.path_get_dirname(SESSIONS_PATH), 0o755);
+    GLib.file_set_contents(SESSIONS_PATH, JSON.stringify({...(map && typeof map === 'object' ? map : {}), [key]: {id, repo, ts: Date.now()}}, null, 2));
+    return {id, resume: false};
+}
 
 /**
  * Puro. argv para ptyxis (pestaña en la ventana activa); el texto del ticket solo vive en el fichero del prompt.
  * Con `flatpak`, se lanza `flatpak run app.devsuite.Ptyxis` con los mismos argumentos.
  */
-export function ptyxisArgv(repo, promptPath, title = null, flatpak = false) {
+export function ptyxisArgv(repo, promptPath, title = null, flatpak = false, session = null) {
     return [...(flatpak ? ['flatpak', 'run', PTYXIS_FLATPAK] : ['ptyxis']), '--tab', '-d', repo,
-        ...(title ? ['-T', title] : []), '--', 'bash', '-lc', claudeCommand(promptPath)];
+        ...(title ? ['-T', title] : []), '--', 'bash', '-lc', claudeCommand(promptPath, session)];
 }
 
 /** Puro. argv para GNOME Terminal (pestaña nueva en la ventana activa). */
-export function gnomeTerminalArgv(repo, promptPath, title = null) {
+export function gnomeTerminalArgv(repo, promptPath, title = null, session = null) {
     return ['gnome-terminal', '--tab', `--working-directory=${repo}`, ...(title ? [`--title=${title}`] : []),
-        '--', 'bash', '-lc', claudeCommand(promptPath)];
+        '--', 'bash', '-lc', claudeCommand(promptPath, session)];
 }
 
 /** Puro. argv para Consola (kgx): pestaña en la ventana activa. */
-export function kgxArgv(repo, promptPath, title = null) {
+export function kgxArgv(repo, promptPath, title = null, session = null) {
     return ['kgx', '--tab', `--working-directory=${repo}`, ...(title ? [`--title=${title}`] : []),
-        '--', 'bash', '-lc', claudeCommand(promptPath)];
+        '--', 'bash', '-lc', claudeCommand(promptPath, session)];
 }
 
 /** ¿Está instalado el flatpak de Ptyxis? (equivale a `flatpak info app.devsuite.Ptyxis`, sin lanzar nada). */
@@ -1356,9 +1395,10 @@ export function cancelPendingUris() {
  * - warp-window: launch configuration + warp://launch/<fichero> → ventana nueva (comportamiento antiguo).
  * `launch` permite sustituir el arranque real (tests); `probe`, la detección de 'auto'.
  * `prompt`: prompt ya construido (tareas K-<n> del tablero); sin él se construye el del ticket de Jira.
- * Devuelve {terminal, promptPath, yamlPath?|tomlPath?, uri?, argv?}.
+ * Reanuda la conversación del ticket (`claude --resume`) si hay sesión guardada del mismo repo; si no, crea una (`--session-id`).
+ * Devuelve {terminal, promptPath, session, yamlPath?|tomlPath?, uri?, argv?}.
  */
-export function sendIssueToClaude({issue, base, description, repo, terminal, prompt = null, existing = null}, launch = null, probe = defaultProbe) {
+export function sendIssueToClaude({issue, base, description, repo, terminal, prompt = null, existing = null, projectsDir = CLAUDE_PROJECTS}, launch = null, probe = defaultProbe) {
     if (!KEY_RE.test(issue.key))
         throw new Error(`clave no válida: ${issue.key}`);
     if (!repo.startsWith('/') || !GLib.file_test(repo, GLib.FileTest.IS_DIR))
@@ -1370,32 +1410,33 @@ export function sendIssueToClaude({issue, base, description, repo, terminal, pro
     const promptPath = GLib.build_filenamev([PROMPTS_DIR, `${issue.key}.txt`]);
     // `prompt`: texto ya hecho (tareas locales del tablero, board.js localTaskPrompt); si no, el del ticket.
     GLib.file_set_contents(promptPath, prompt ?? buildPrompt(issue, base, description, repo, repoBranch(repo), existing));
+    const session = ticketSession(issue.key, repo, projectsDir);
     const openUri = launch ?? (o => openUriSoon(o.uri));
     const title = terminalTitle(issue);
     if (term.id === 'warp') {
         GLib.mkdir_with_parents(WARP_TAB_DIR, 0o755);
         const stem = `kaito-${issue.key}`;
         const tomlPath = GLib.build_filenamev([WARP_TAB_DIR, `${stem}.toml`]);
-        GLib.file_set_contents(tomlPath, warpTabToml(issue.key, repo, promptPath, title));
+        GLib.file_set_contents(tomlPath, warpTabToml(issue.key, repo, promptPath, title, session));
         pruneWarpTabs(`${stem}.toml`);
         const uri = `warp://tab_config/${stem}`;
         openUri({uri});
-        return {terminal: term.id, promptPath, tomlPath, uri};
+        return {terminal: term.id, promptPath, tomlPath, uri, session};
     }
     if (term.id === 'warp-window') {
         GLib.mkdir_with_parents(WARP_LAUNCH_DIR, 0o755);
         const name = `kaito-${issue.key}.yaml`;
         const yamlPath = GLib.build_filenamev([WARP_LAUNCH_DIR, name]);
-        GLib.file_set_contents(yamlPath, warpLaunchYaml(issue.key, repo, promptPath, title));
+        GLib.file_set_contents(yamlPath, warpLaunchYaml(issue.key, repo, promptPath, title, session));
         const uri = `warp://launch/${name}`;
         openUri({uri});
-        return {terminal: term.id, promptPath, yamlPath, uri};
+        return {terminal: term.id, promptPath, yamlPath, uri, session};
     }
-    const argv = term.id === 'gnome-terminal' ? gnomeTerminalArgv(repo, promptPath, title)
-        : term.id === 'kgx' ? kgxArgv(repo, promptPath, title)
-            : ptyxisArgv(repo, promptPath, title, term.flatpak);
+    const argv = term.id === 'gnome-terminal' ? gnomeTerminalArgv(repo, promptPath, title, session)
+        : term.id === 'kgx' ? kgxArgv(repo, promptPath, title, session)
+            : ptyxisArgv(repo, promptPath, title, term.flatpak, session);
     (launch ?? (() => Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE)))({argv});
-    return {terminal: term.id, promptPath, argv};
+    return {terminal: term.id, promptPath, argv, session};
 }
 
 // --- Uso de Claude (statusLine) y Codex (rollouts): límites de 5 h y semanales ---

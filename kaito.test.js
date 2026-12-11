@@ -13,7 +13,7 @@ import {
     terminalMigration, resolveTerminal, gnomeTerminalArgv, kgxArgv, ptyxisExportsTab, terminalFocusLevel,
     terminalFocusTarget, parseEnviron, TERMINALS, parseUpdateMarker, firstErrorLine, parseCheck, changelogBody,
     readConfig, updateConfig, readQuietQueue, writeQuietQueue, readUpdateState, writeUpdateState, CONFIG_PATH, CLAUDE_PROJECTS,
-    readBoard, readTodos, addBoardTask, patchBoardTask, readInbox, writeInbox, readJson, writeJson, TODOS_PATH, KANBAN_PATH,
+    readBoard, readTodos, addBoardTask, patchBoardTask, readInbox, writeInbox, readJson, writeJson, claudeCommand, UUID_RE, TODOS_PATH, KANBAN_PATH,
 } from './common.js';
 import {localTaskPrompt, gitInstructions, relAgo} from './board.js';
 import {inboxPush} from './inbox.js';
@@ -275,19 +275,19 @@ if (GLib.getenv('XDG_CACHE_HOME')?.startsWith('/tmp') && GLib.getenv('XDG_DATA_H
     const t = sendIssueToClaude({issue, base: 'https://x', description: 'desc', repo, terminal: 'warp'}, o => (got = o));
     eq(got.uri, 'warp://tab_config/kaito-RUN-123', 'uri warp pestaña');
     eq(t.tomlPath.endsWith('/warp-terminal/tab_configs/kaito-RUN-123.toml'), true, 'ruta toml');
-    eq(new TextDecoder().decode(GLib.file_get_contents(t.tomlPath)[1]), warpTabToml('RUN-123', repo, t.promptPath, terminalTitle(issue)), 'toml escrito');
+    eq(new TextDecoder().decode(GLib.file_get_contents(t.tomlPath)[1]), warpTabToml('RUN-123', repo, t.promptPath, terminalTitle(issue), t.session), 'toml escrito');
     const w = sendIssueToClaude({issue, base: 'https://x', description: 'desc', repo, terminal: 'warp-window'}, o => (got = o));
     eq(got.uri, 'warp://launch/kaito-RUN-123.yaml', 'uri warp ventana');
-    eq(new TextDecoder().decode(GLib.file_get_contents(w.yamlPath)[1]), warpLaunchYaml('RUN-123', repo, w.promptPath, terminalTitle(issue)), 'yaml escrito');
+    eq(new TextDecoder().decode(GLib.file_get_contents(w.yamlPath)[1]), warpLaunchYaml('RUN-123', repo, w.promptPath, terminalTitle(issue), w.session), 'yaml escrito');
     eq(new TextDecoder().decode(GLib.file_get_contents(w.promptPath)[1]), buildPrompt(issue, 'https://x', 'desc', repo, null), 'prompt escrito');
     const probe = (cmds, fp = false, ver = null) => ({has: c => cmds.includes(c), ptyxisFlatpak: () => fp, ptyxisVersion: () => ver});
     const p = sendIssueToClaude({issue, base: 'https://x', description: null, repo, terminal: 'ptyxis'}, o => (got = o), probe(['ptyxis']));
-    eq(got.argv, ptyxisArgv(repo, p.promptPath, terminalTitle(issue)), 'argv ptyxis');
+    eq(got.argv, ptyxisArgv(repo, p.promptPath, terminalTitle(issue), false, p.session), 'argv ptyxis');
     eq(p.terminal, 'ptyxis', 'terminal resuelto');
     const au = sendIssueToClaude({issue, base: 'https://x', description: null, repo, terminal: 'auto'}, o => (got = o), probe(['warp-terminal'], true, 'Ptyxis 53.0'));
     eq([au.terminal, got.argv.slice(0, 4)], ['ptyxis', ['flatpak', 'run', 'app.devsuite.Ptyxis', '--tab']], 'auto: ptyxis flatpak 53 antes que warp');
     const gt = sendIssueToClaude({issue, base: 'https://x', description: null, repo, terminal: 'auto'}, o => (got = o), probe(['gnome-terminal', 'kgx']));
-    eq(got.argv, gnomeTerminalArgv(repo, gt.promptPath, terminalTitle(issue)), 'auto: gnome-terminal');
+    eq(got.argv, gnomeTerminalArgv(repo, gt.promptPath, terminalTitle(issue), gt.session), 'auto: gnome-terminal');
     sendIssueToClaude({issue, base: 'https://x', description: null, repo, terminal: 'kgx'}, o => (got = o), probe([]));
     eq(got.argv[0], 'kgx', 'kgx explícito');
     const aw = sendIssueToClaude({issue, base: 'https://x', description: null, repo, terminal: 'auto'}, o => (got = o), probe(['warp-terminal']));
@@ -306,6 +306,30 @@ if (GLib.getenv('XDG_CACHE_HOME')?.startsWith('/tmp') && GLib.getenv('XDG_DATA_H
         threw = true;
     }
     eq(threw, true, 'clave no válida');
+    // reanudar la conversación del ticket
+    const pj = GLib.dir_make_tmp('kaito-projects-XXXXXX');
+    const kt = {base: '', description: null, repo, terminal: 'kgx', projectsDir: pj};
+    const kp = {has: x => x === 'kgx', ptyxisFlatpak: () => false, ptyxisVersion: () => null};
+    const iss = {key: 'RES-1', summary: 'x'};
+    const s1 = sendIssueToClaude({...kt, issue: iss}, o => (got = o), kp);
+    eq([UUID_RE.test(s1.session.id), s1.session.resume], [true, false], 'primera vez: sesión nueva');
+    eq(got.argv.at(-1), `claude --session-id '${s1.session.id}' "$(cat '${s1.promptPath}')"`, 'primera vez: --session-id');
+    eq(readJson(GLib.build_filenamev([GLib.get_user_data_dir(), 'kaito', 'ticket-sessions.json']), {})['RES-1'].repo, repo, 'sesión guardada');
+    const sub = GLib.build_filenamev([pj, '-algun-repo']);
+    GLib.mkdir_with_parents(sub, 0o755);
+    const s2 = sendIssueToClaude({...kt, issue: iss}, o => (got = o), kp);
+    eq([s2.session.id === s1.session.id, s2.session.resume], [false, false], 'sin jsonl: sesión nueva');
+    GLib.file_set_contents(GLib.build_filenamev([sub, `${s2.session.id}.jsonl`]), '{}\n');
+    const s3 = sendIssueToClaude({...kt, issue: iss}, o => (got = o), kp);
+    eq([s3.session.id === s2.session.id, s3.session.resume], [true, true], 'con jsonl: reanuda');
+    eq(got.argv.at(-1), `claude --resume '${s2.session.id}'`, 'segunda vez: --resume');
+    const repo3 = GLib.dir_make_tmp('kaito-repo-XXXXXX');
+    const s4 = sendIssueToClaude({...kt, repo: repo3, issue: iss}, o => (got = o), kp);
+    eq([s4.session.id === s2.session.id, s4.session.resume], [false, false], 'otro repo: sesión nueva');
+    eq(claudeCommand('/p.txt'), `claude "$(cat '/p.txt')"`, 'claudeCommand sin sesión');
+    let bad = false;
+    try { claudeCommand('/p', {id: "x'; rm", resume: true}); } catch (_e) { bad = true; }
+    eq(bad, true, 'id de sesión no válido rechazado');
     print(`ficheros: ${t.tomlPath} ${w.yamlPath} ${w.promptPath}`);
 }
 

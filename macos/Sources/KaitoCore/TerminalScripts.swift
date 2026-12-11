@@ -111,8 +111,8 @@ public enum TerminalScripts {
     }
 
     /// Comando de shell que abre Claude en el repo con el prompt del fichero (el texto del ticket nunca va en argv).
-    public static func claudeLaunchCommand(repo: String, promptPath: String) -> String {
-        "cd \(shQuote(repo)) && \(JiraViews.claudeCommand(promptPath: promptPath))"
+    public static func claudeLaunchCommand(repo: String, promptPath: String, session: ClaudeSession? = nil) -> String {
+        "cd \(shQuote(repo)) && \(JiraViews.claudeCommand(promptPath: promptPath, session: session))"
     }
 
     /// 'auto' → iTerm2 si está abierto; si no, Terminal. El resto tal cual.

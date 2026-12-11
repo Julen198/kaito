@@ -70,16 +70,18 @@ enum Terminals {
     @MainActor
     static func launchClaude(key: String, repo: String, promptPath: String, preference: String, title: String? = nil) throws {
         guard repo.hasPrefix("/"), FileUtil.isDir(repo) else { throw KaitoError.message("no existe \(repo)") }
+        let session = TicketSessions.session(key: key, repo: repo, storePath: KaitoPaths.default.ticketSessionsPath,
+                                             projectsDir: KaitoPaths.default.claudeProjects)
         let which = TerminalScripts.resolve(preference, itermRunning: running(TerminalScripts.itermBundle) != nil)
         if which == "warp" {
             let paths = KaitoPaths.default
             let name = "kaito-\(key).yaml"
             try FileUtil.writeText("\(paths.warpLaunchDir)/\(name)",
-                                   JiraViews.warpLaunchYaml(key: key, repo: repo, promptPath: promptPath, title: title))
+                                   JiraViews.warpLaunchYaml(key: key, repo: repo, promptPath: promptPath, title: title, session: session))
             guard let url = URL(string: "warp://launch/\(name)") else { throw KaitoError.message("URL de Warp no válida") }
             if !NSWorkspace.shared.open(url) { throw KaitoError.message("No se pudo abrir Warp") }
             return
         }
-        try runInTerminal(TerminalScripts.claudeLaunchCommand(repo: repo, promptPath: promptPath), preference: which, title: title)
+        try runInTerminal(TerminalScripts.claudeLaunchCommand(repo: repo, promptPath: promptPath, session: session), preference: which, title: title)
     }
 }
